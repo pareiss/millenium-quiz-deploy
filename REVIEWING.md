@@ -176,8 +176,9 @@ again, or when a design decision should stop being questioned.
   backups. A PR that does touch them: the image stays the StatefulSet's
   Postgres version, the credentials come from the `postgres` Secret, the dump
   PVC stays separate from the database volume, the job deletes only dumps older
-  than `RETENTION_DAYS` and never the newest `MIN_KEEP`, and only after a
-  verified dump, and the README restore steps still match.
+  than `RETENTION_DAYS` and never the newest `MIN_KEEP`, and only after a dump
+  whose table of contents reads back (`pg_restore --list` proves no data; only a
+  test restore does), and the README restore steps still match.
 - **The image is imported into k3s by hand (`ctr images import`) for the local
   overlay.** A registry (`ghcr.io/pareiss/millennium-quiz`, built by the app
   repo's CI) is the production plan; the local overlay's `localhost/…` image is

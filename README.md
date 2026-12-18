@@ -328,9 +328,11 @@ A CronJob `postgres-backup` (in `base/backup/`, so in both overlays) runs
 `pg_dump --format=custom` every day at 03:17 UTC against the `postgres` Service,
 with the password from the existing `postgres` Secret (no new secret values).
 It uses the same `postgres:17` image as the StatefulSet, checks the dump with
-`pg_restore --list`, writes `millennium_quiz-<UTC timestamp>.dump` to the
+`pg_restore --list` (this reads the dump's table of contents only, not its data;
+the only real check is a test restore into a throwaway database, as in the
+"Production runbook" section above), writes `millennium_quiz-<UTC timestamp>.dump` to the
 separate PVC `postgres-backup` (not the database volume). Retention: after a
-dump that passed `pg_restore --list`, dumps older than `RETENTION_DAYS` (30) are
+dump whose table of contents reads back, dumps older than `RETENTION_DAYS` (30) are
 deleted, but the newest `MIN_KEEP` (7) never are: a corrupt database can still be
 dumped, so a run of bad dumps must not push out every good one. Pruning more
 or earlier is by hand (below). The schedule has `timeZone: Etc/UTC`, so 03:17 is
@@ -346,7 +348,9 @@ function at the top of the script in `base/backup/cronjob.yaml`.
 
 **Nobody sees a failed job by themselves.** Until the notification is real,
 check `kubectl -n $NS get cronjob postgres-backup -o jsonpath='{.status.lastSuccessfulTime}'`
-now and then and before every deploy. If the target is full, every run fails:
+now and then and before every deploy, and check that SUSPEND is `False`
+(`kubectl -n $NS get cronjob postgres-backup`; `True` means backups are off, see
+the restore steps). If the target is full, every run fails:
 free space by hand (below). With the 30 day limit the volume stays bounded
 by about 30 dumps (one a day), but a failing target never frees anything.
 
@@ -481,6 +485,12 @@ kubectl -n $NS patch cronjob postgres-backup -p '{"spec":{"suspend":false}}'   #
 # 6. when everything works, drop the old one (not before)
 kubectl -n $NS exec postgres-0 -- dropdb -U millennium_quiz millennium_quiz_old
 ```
+
+If you abort the restore at any step (a failed `pg_restore`, a failed rename,
+or you simply stop), put the app and the backups back: `kubectl -n $NS scale
+deploy/millennium-quiz --replicas=1` and `kubectl -n $NS patch cronjob
+postgres-backup -p '{"spec":{"suspend":false}}'`, then check the SUSPEND column
+again. A suspended CronJob does not fail, so nothing will tell you it is off.
 
 If step 4 fails with "being accessed by other users", something is still
 connected: check that the app really is at 0 replicas and that no backup Job is

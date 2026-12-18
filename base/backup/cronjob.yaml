@@ -1,7 +1,8 @@
 # Daily pg_dump of the app database into the `postgres-backup` PVC. Dumps older
-# than RETENTION_DAYS are deleted after a verified new dump, but the newest
-# MIN_KEEP are never deleted: a corrupt database can still be dumped, so a run
-# of bad dumps must not push out every older good one (README "Backups").
+# than RETENTION_DAYS are deleted after a new dump whose table of contents reads
+# back, but the newest MIN_KEEP are never deleted: a corrupt database can still
+# be dumped, so a run of bad dumps must not push out every older good one.
+# Only a test restore proves a dump's data (README "Backups").
 # Restore: README "Backups".
 apiVersion: batch/v1
 kind: CronJob
@@ -47,6 +48,9 @@ spec:
                   # job log (`kubectl logs`). When a webhook exists, replace the
                   # body with a POST of {"content": "$1"} to it (the postgres image
                   # has no curl: use a small image with curl for this step).
+                  # dumps are readable by the owner (uid 999) only; the
+                  # backup-shell pod runs as the same uid
+                  umask 077
                   notify() { echo "[discord mock] postgres-backup: $1"; }
                   file=
                   on_exit() {
@@ -57,8 +61,8 @@ spec:
                   }
                   trap on_exit EXIT
 
-                  # custom format: compressed, checked with pg_restore --list,
-                  # restorable selectively with pg_restore
+                  # custom format: compressed, restorable selectively with pg_restore.
+                  # pg_restore --list only reads the table of contents, not the data.
                   stamp=$(date -u +%Y%m%dT%H%M%SZ)
                   file="/backup/${PGDATABASE}-${stamp}.dump"
                   pg_dump --format=custom --file="${file}.partial"
@@ -67,7 +71,7 @@ spec:
                   echo "wrote ${file} ($(stat -c %s "${file}") bytes)"
                   ls -l /backup
 
-                  # retention: only after a verified dump, only dumps older than
+                  # retention: only after a dump whose table of contents reads back, only dumps older than
                   # RETENTION_DAYS, never the newest MIN_KEEP. Names sort by time.
                   ls -1 /backup/"${PGDATABASE}"-*.dump | sort -r | tail -n +"$((MIN_KEEP + 1))" |
                     while read -r old; do
