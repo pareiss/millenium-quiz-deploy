@@ -3,13 +3,29 @@ name: fix-deploy-review
 description: After the user ticked the verdicts of a review of millennium-quiz-deploy (the Kubernetes manifests): post the review, fix the valid findings, push, post again with the fix commits, and say whether another review round is needed.
 argument-hint: <pr-number>
 disable-model-invocation: true
-allowed-tools: Bash(bin/review-post:*), Bash(bin/review-dir:*), Bash(python3 -m unittest:*), Bash(bash -n:*), Bash(kubectl kustomize:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git add:*), Bash(git commit:*), Bash(git pull:*), Bash(git fetch:*), Bash(git worktree:*), Bash(git rev-parse:*), Bash(gh pr view:*), Bash(gh pr edit:*), Bash(sleep:*), Read, Edit, Write, Grep, Glob
+allowed-tools: Bash(bin/review-post:*), Bash(bin/review-dir:*), Bash(bin/review-tools repo), Bash(python3 -m unittest:*), Bash(bash -n:*), Bash(kubectl kustomize:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git pull --ff-only), Bash(git fetch origin), Bash(git worktree list), Bash(git config --get core.hooksPath), Bash(git rev-parse:*), Bash(gh pr view:*), Bash(sleep:*), Read, Edit, Write, Grep, Glob
 ---
 
 The user ran this command, so that is their go-ahead to post the review and to
 push fix commits to the PR's branch. Nothing else is authorised: do not merge,
 do not start a review (`bin/review-deploy-pr`) yourself, do not touch other PRs. Every `gh` call carries `-R pareiss/millenium-quiz-deploy`.
 It only ever talks to `pareiss/millenium-quiz-deploy`.
+
+**The slug has one "n" on purpose.** The GitHub repository is named
+`millenium-quiz-deploy`, while the project, its directories and its docs say
+`millennium-quiz-deploy`; do not "correct" the slug. Before the first `gh` call,
+run `bin/review-tools repo` (it reads the `origin` remote, like every
+`bin/review-*` script): if it does not print exactly
+`pareiss/millenium-quiz-deploy`, stop and tell the user; do not use either slug.
+
+**Force and bypass flags are forbidden.** The commands below are allowed, these
+forms of them never: `git commit --no-verify` (or `-n`), `git add -f` /
+`--force`, `git push --force` / `-f` / `--force-with-lease`, `git worktree
+remove --force`, `--amend` of a pushed commit, and `gh pr edit` with anything
+but `--body-file` (no title, base, labels, reviewers). That is why `git add`,
+`git commit`, `git push`, `git worktree add`/`remove` and `gh pr edit` are not
+in `allowed-tools`: a pre-approved prefix would also match these flags, so each
+call prompts the user instead.
 
 1. **Find the review.** The file is `$(bin/review-dir)/pr-<number>-<branch>.md`
    (the reviews directory of the main checkout; gitignored, so it is not inside
@@ -23,7 +39,7 @@ It only ever talks to `pareiss/millenium-quiz-deploy`.
    credential (never print the value; `--allow-secret-hits` only if the user
    says it is a false positive).
 3. **Fix the valid findings** in the PR's branch: use its worktree (`git worktree
-   list`), or create one, and `git pull` first. Judge each finding yourself
+   list`), or create one, and `git pull --ff-only` first. Judge each finding yourself
    before changing code: the verdict "valid" is the owner's, and its **reason
    text may carry extra instructions** (follow them; if one contradicts the
    finding or an earlier decision, say so instead of guessing). Skip findings
@@ -40,8 +56,12 @@ It only ever talks to `pareiss/millenium-quiz-deploy`.
    line `- F<k>: <what changed>` per finding (`bin/review-post` links the commit
    to the findings by these lines), ending with the model trailer
    `Co-Authored-By: Claude <Model name and version> <noreply@anthropic.com>` (the
-   model you are; the trailer the system prompt names for commits). Never
-   `--no-verify`, `--amend` of a pushed commit or `--force`. **Push** only
+   model you are; the trailer the system prompt names for commits). Before
+   committing, run `git config --get core.hooksPath` in the fix worktree: it
+   must print `.githooks` (the plaintext-secret guard). If it does not, stop and
+   ask the user to run `git config core.hooksPath .githooks`; never commit
+   without the hook. Stage files by name (`git add <path>`). Never the force or
+   bypass flags listed at the top. **Push** only
    `HEAD` to the PR's own branch (`git push origin HEAD:<branch>`), never to
    `master`; a push is not pre-approved, so the user sees a prompt for it.
 6. **Post again.** GitHub lags: poll `gh pr view <n> -R pareiss/millenium-quiz-deploy --json commits --jq

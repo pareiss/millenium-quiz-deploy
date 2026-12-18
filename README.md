@@ -452,7 +452,8 @@ its findings at the start of a line of its message, e.g. `- F2: ...` or
 `- F1, F5: ...`. Posting again updates the same comment.
 `/fix-deploy-review <number>` does the whole round after you ticked the
 verdicts: it posts the review, fixes the valid findings, pushes (you confirm the
-push), posts again with the fix commits and says whether another review is
+commit, the push and the PR description edit, so no force or bypass flag runs
+unasked), posts again with the fix commits and says whether another review is
 needed (it never starts one). Rejected findings can
 go into "Decisions and known false positives" in `REVIEWING.md`.
 
